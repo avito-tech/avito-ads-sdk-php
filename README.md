@@ -10,12 +10,12 @@ PHP-клиент для API **Авито Реклама** (Avito Ads API).
 
 ## Версия
 
-Версия SDK = версия публичного API Авито Рекламы (swagger), которую он реализует. Текущая — **1.5.1**.
+Версия SDK = версия публичного API Авито Рекламы (swagger), которую он реализует. Текущая — **1.7.1**.
 Спецификация лежит в корне репозитория (`openapi.json`), версии доступны в коде:
 
 ```php
-echo \AvitoAds\Client::VERSION;      // версия SDK, 1.5.1
-echo \AvitoAds\Client::API_VERSION;  // версия swagger, 1.5.1
+echo \AvitoAds\Client::VERSION;      // версия SDK, 1.7.1
+echo \AvitoAds\Client::API_VERSION;  // версия swagger, 1.7.1
 ```
 
 ## Возможности
@@ -85,7 +85,7 @@ SDK отправляет заголовок `User-Agent: avito-ads-sdk-php/<ве
 
 ```php
 $config = $config->withUserAgent('my-app/1.0');
-echo $config->getUserAgent(); // my-app/1.0 avito-ads-sdk-php/1.5.1
+echo $config->getUserAgent(); // my-app/1.0 avito-ads-sdk-php/1.7.1
 ```
 
 ### Окружения
@@ -109,6 +109,27 @@ $config = Configuration::create($clientId, $clientSecret, $accountId)
 
 Можно задать и собственное хранилище, реализовав `AvitoAds\Auth\Storage\TokenStorageInterface`, и передать его через `withTokenStorage()`.
 
+## Права ключа
+
+Права API-ключа выбираются в кабинете (**Аккаунт → API**) при создании или изменении ключа; в запросе токена их передавать не нужно. Окончание `.read` — чтение, `.write` — изменение. Право `public` есть у любого действующего ключа аккаунта, которому доступен API. Если ключу не хватает права, API отвечает `403` — SDK бросает `AccessDeniedException`. Право указано и в описании каждого метода SDK.
+
+| Метод SDK | Право |
+|---|---|
+| `account()->get()`, `account()->getEntityTree()` | `public` |
+| `account()->createSandboxAccount()` | не проверяется (только песочница) |
+| `account()->getBalance()` | `billing.read` |
+| `childAccounts()->list()`, `users()->list()` | `account.read` |
+| `childAccounts()->listWithBalances()` | `account.read` **и** `billing.read` |
+| `childAccounts()->createNonpayerChild()`, `users()->add()`, `users()->setRole()`, `users()->delete()` | `account.write` |
+| `childAccounts()->transferFunds()`, `childAccounts()->transferBonus()` | `billing.write` |
+| `advertisers()->list()`/`iterate()`, `contracts()->list()`/`iterate()` | `advertiser.read` |
+| `advertisers()->create()`, `contracts()->create()` | `advertiser.write` |
+| `campaigns()`, `groups()`, `creatives()` — `list()`/`iterate()` | `campaign.read` |
+| `groups()->changeBudget()`, `groups()->changePrice()` | `campaign.write` |
+| `statistics()->campaign()`, `groups()`, `creatives()` | `stats.read` |
+
+Например, для выгрузки статистики по известным ID кампаний достаточно `stats.read`; если интеграция ищет кампании через `campaigns()->list()`, добавьте `campaign.read`.
+
 ## Работа с методами API
 
 Все группы методов доступны через ресурсы клиента.
@@ -120,6 +141,21 @@ $account = $client->account()->get();
 echo $account->getShortName(), ' / ИНН ', $account->getInn(), PHP_EOL;
 
 $balance = $client->account()->getBalance();
+echo $balance->getBalance(), ' ₽ (целые рубли), точно: ', $balance->getBalanceKopeks(), ' коп.', PHP_EOL;
+```
+
+Дерево кампаний, групп и креативов — только ID и названия. Без аргумента — все кампании аккаунта, с массивом ID — только они (передавайте не больше ~1000 ID за вызов):
+
+```php
+$tree = $client->account()->getEntityTree();          // все кампании аккаунта
+$tree = $client->account()->getEntityTree([75, 76]);  // только кампании 75 и 76
+
+foreach ($tree->getCampaigns() as $campaign) {
+    echo $campaign->getId(), ' ', $campaign->getName(), PHP_EOL;
+    foreach ($campaign->getGroups() as $group) {
+        echo '  ', $group->getId(), ' ', $group->getName(), ' — креативов: ', count($group->getCreatives()), PHP_EOL;
+    }
+}
 ```
 
 ### Дочерние аккаунты и переводы
@@ -130,8 +166,10 @@ foreach ($children as $child) {
     echo $child->getId(), ' ', $child->getShortName(), PHP_EOL;
 }
 
-// Создать дочерний аккаунт-непокупатель
-$created = $client->childAccounts()->createNonpayerChild('ООО Дочка', true);
+// Создать дочерний аккаунт-непокупатель (название — до 63 символов).
+// Второй параметр — разрешить рекламировать родительский аккаунт, по умолчанию true.
+$created = $client->childAccounts()->createNonpayerChild('ООО Дочка');
+$created = $client->childAccounts()->createNonpayerChild('ООО Дочка 2', false);
 
 // Перевести средства / бонусы (сумма не менее 1)
 $client->childAccounts()->transferFunds($accountIdTo = 987654321, 5000);
@@ -163,7 +201,7 @@ $advertisers = $client->advertisers()->list();
 
 ### Договоры
 
-Для создания договора удобно использовать `ContractBuilder` — он проверяет обязательные поля по типу договора и бросает понятное исключение валидации ещё до запроса.
+Для создания договора удобно использовать `ContractBuilder` — он проверяет обязательные поля по типу договора и бросает понятное исключение валидации ещё до запроса. Флаги `reportingRequired()` и `fundsAllocationToPrincipal()` необязательны: не заданный флаг не передаётся, и API подставляет `false`.
 
 ```php
 use AvitoAds\Resource\ContractBuilder;
@@ -230,6 +268,40 @@ foreach ($client->campaigns()->iterate() as $campaign) {
         echo 'Главная причина: ', $campaign->getTopStatusReason() ?: 'не определена', PHP_EOL;
         echo 'Все причины: ', implode(', ', $campaign->getStatusReasons()), PHP_EOL;
     }
+}
+```
+
+#### Стратегия, цели и посадочная страница
+
+У кампании есть стратегия `getCampaignStrategy()` (`CampaignStrategy`: `maxClicks`, `maxConversion`, `maxImpressions`, `maxReach`), сохранённые цели `getGoals()` (`null` — цели не заданы) и посадочная страница `getLanding()` (`null` — не задана). Посадочная есть и у креатива. Ссылка креатива — `Creative::getLink()`; `getOriginUrl()` устарел.
+
+```php
+use AvitoAds\Enum\CampaignStrategy;
+
+if ($campaign->getCampaignStrategy() === CampaignStrategy::MAX_CONVERSION) {
+    $goals = $campaign->getGoals();
+    $clickIn = $goals !== null ? $goals->getClickIn() : [];   // типы действий на Авито, строки
+    $clickOut = $goals !== null ? $goals->getClickOut() : []; // ID целей счётчика
+}
+
+$landing = $campaign->getLanding();
+if ($landing !== null) {
+    echo $landing->getLink(), ' (', $landing->getTargetType(), ')', PHP_EOL; // LandingTargetType: external, item, …
+}
+
+$values = $creative->getKktuFieldValues(); // ['ID поля' => 'значение', …]; прежнее представление — getKktuFields()
+```
+
+#### Ставка группы
+
+`Group::getBidding()` — режим ставки (`GroupBiddingMode`: `manual`, `autoBid`), режим автоставки (`GroupAutoBidMode`: `minBid`, `maxBid`) и ставка `getPrice()` в рублях с копейками (`?float`; для `minBid` — `null`).
+
+```php
+use AvitoAds\Enum\GroupBiddingMode;
+
+$bidding = $group->getBidding();
+if ($bidding !== null && $bidding->getMode() === GroupBiddingMode::AUTO_BID) {
+    echo $bidding->getAutoBidMode(), ' ', $bidding->getPrice() ?? 'без ставки', PHP_EOL;
 }
 ```
 
@@ -368,7 +440,7 @@ $campaigns = $client->campaigns()->list($filter);
 |---|---|
 | 400 | `BadRequestException` |
 | 401 | `AuthenticationException` |
-| 403 | `AccessDeniedException` |
+| 403 | `AccessDeniedException` (аккаунту недоступен API, ключ выпущен для другого аккаунта или ключу не хватает права метода — см. «Права ключа») |
 | 404 | `NotFoundException` |
 | 409 | `ConflictException` (конфликт версий группы в `changeBudget()`/`changePrice()`) |
 | 429 | `RateLimitException` (метод `getRetryAfter()`) |

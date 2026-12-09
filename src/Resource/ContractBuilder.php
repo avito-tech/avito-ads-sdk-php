@@ -17,13 +17,15 @@ use AvitoAds\Exception\ValidationException;
  * до отправки, чтобы вместо ответа 400 от API вернуть понятную ошибку валидации.
  *
  * Правила по типу:
- *  - service:      обязательны subject, isReportingRequired, date, number; запрещён cid.
- *  - intermediary: обязательны subject, object, isReportingRequired,
- *                  isFundsAllocationToPrincipal, date, number; запрещён cid.
+ *  - service:      обязательны subject, date, number; запрещён cid.
+ *  - intermediary: обязательны subject, object, date, number; запрещён cid.
  *  - external:     обязателен cid; запрещён parentId; date/number необязательны.
  *
  * Поле intermediary (данные исполнителя) обязательно, если не задан parentId,
  * и недопустимо, если parentId задан (доп. соглашение).
+ *
+ * Флаги isReportingRequired и isFundsAllocationToPrincipal необязательны для
+ * любого типа: не заданный флаг в тело не попадает, и API подставляет false.
  */
 final class ContractBuilder
 {
@@ -136,6 +138,11 @@ final class ContractBuilder
         return $this;
     }
 
+    /**
+     * Обязанность исполнителя отчитываться по креативам (`isReportingRequired`).
+     *
+     * Необязательно: если не задано, поле не передаётся и API подставляет false.
+     */
     public function reportingRequired(bool $value): self
     {
         $this->data['isReportingRequired'] = $value;
@@ -143,6 +150,11 @@ final class ContractBuilder
         return $this;
     }
 
+    /**
+     * Средства на размещение рекламы идут в сторону принципала (`isFundsAllocationToPrincipal`).
+     *
+     * Необязательно: если не задано, поле не передаётся и API подставляет false.
+     */
     public function fundsAllocationToPrincipal(bool $value): self
     {
         $this->data['isFundsAllocationToPrincipal'] = $value;
@@ -193,10 +205,6 @@ final class ContractBuilder
 
         if ($type === ContractType::SERVICE || $type === ContractType::INTERMEDIARY) {
             $this->require('subject', sprintf('Для договора типа %s обязателен subject.', $type));
-            $this->require(
-                'isReportingRequired',
-                sprintf('Для договора типа %s обязателен isReportingRequired.', $type)
-            );
             $this->require('date', sprintf('Для договора типа %s обязательны date и number.', $type));
             $this->require('number', sprintf('Для договора типа %s обязательны date и number.', $type));
             if (isset($this->data['cid'])) {
@@ -206,10 +214,6 @@ final class ContractBuilder
 
         if ($type === ContractType::INTERMEDIARY) {
             $this->require('object', 'Для посреднического договора обязателен object.');
-            $this->require(
-                'isFundsAllocationToPrincipal',
-                'Для посреднического договора обязателен isFundsAllocationToPrincipal.'
-            );
         }
 
         $hasIntermediary = isset($this->data['intermediary']);

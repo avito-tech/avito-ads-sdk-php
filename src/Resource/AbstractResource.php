@@ -46,6 +46,35 @@ abstract class AbstractResource
     }
 
     /**
+     * Добавляет к пути query-строку.
+     *
+     * Массив значений передаётся повтором параметра (`ids=1&ids=2`), как требует
+     * swagger (`style: form`, `explode: true`). Параметры со значением null и
+     * пустые массивы не передаются. Транспорт получает готовый путь, поэтому
+     * интерфейс HttpClientInterface не меняется.
+     *
+     * @param array<string, scalar|array<int, scalar>|null> $query
+     */
+    protected function withQuery(string $path, array $query): string
+    {
+        $pairs = [];
+        foreach ($query as $name => $value) {
+            $values = is_array($value) ? $value : [$value];
+            foreach ($values as $item) {
+                if ($item === null) {
+                    continue;
+                }
+                if (is_bool($item)) {
+                    $item = $item ? 'true' : 'false';
+                }
+                $pairs[] = rawurlencode((string) $name) . '=' . rawurlencode((string) $item);
+            }
+        }
+
+        return $pairs === [] ? $path : $path . '?' . implode('&', $pairs);
+    }
+
+    /**
      * Строит ListRequest из фильтра, заданного массивом или объектом-фильтром.
      *
      * @param array<string, mixed>|AbstractFilter|null $filter

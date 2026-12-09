@@ -15,6 +15,7 @@ final class GroupFormat extends AbstractEnum
     public const MEDIA_SELLER_PROFILE = 'mediaSellerProfile';
     public const MEDIA_PREMIUM = 'mediaPremium';
     public const MEDIA = 'media';
+    public const MEDIA_NATIVE = 'mediaNative';
     public const NATIVE = 'native';
     public const HTML_PREMIUM = 'htmlPremium';
     public const HTML = 'html';

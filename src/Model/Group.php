@@ -108,6 +108,16 @@ final class Group extends AbstractModel
         return $this->getInt('priceKopeks');
     }
 
+    /**
+     * Управление ставкой: режим (`manual`/`autoBid`), режим автоставки и ставка в рублях с копейками.
+     *
+     * null — API не вернул объект.
+     */
+    public function getBidding(): ?GroupBidding
+    {
+        return $this->getModel('bidding', GroupBidding::class);
+    }
+
     /** Управление ставкой: см. \AvitoAds\Enum\GroupPriceControl. */
     public function getPriceControl(): ?string
     {

@@ -125,4 +125,63 @@ final class ContractBuilderTest extends TestCase
             ->number('A-1')
             ->build();
     }
+
+    /**
+     * @return array<string, array{0: ContractBuilder}>
+     */
+    public function contractsWithoutFlags(): array
+    {
+        return [
+            'service' => [ContractBuilder::service()->subject('distribution')],
+            'intermediary' => [ContractBuilder::intermediaryContract()->subject('mediation')->object('commercial')],
+        ];
+    }
+
+    /**
+     * @dataProvider contractsWithoutFlags
+     */
+    public function testFlagsAreOptionalAndNotSentWhenUnset(ContractBuilder $builder): void
+    {
+        $body = $builder
+            ->advertiser(1)
+            ->counterpartyType('direct_with_advertiser')
+            ->date('2025-01-01')
+            ->number('A-1')
+            ->intermediary(['inn' => '1'])
+            ->build();
+
+        self::assertArrayNotHasKey('isReportingRequired', $body);
+        self::assertArrayNotHasKey('isFundsAllocationToPrincipal', $body);
+    }
+
+    public function testExplicitFlagsAreSentAsIs(): void
+    {
+        $body = ContractBuilder::intermediaryContract()
+            ->advertiser(1)
+            ->counterpartyType('direct_with_advertiser')
+            ->subject('mediation')
+            ->object('commercial')
+            ->reportingRequired(false)
+            ->fundsAllocationToPrincipal(true)
+            ->date('2025-01-01')
+            ->number('A-1')
+            ->intermediary(['inn' => '1'])
+            ->build();
+
+        self::assertFalse($body['isReportingRequired']);
+        self::assertTrue($body['isFundsAllocationToPrincipal']);
+
+        $service = ContractBuilder::service()
+            ->advertiser(1)
+            ->counterpartyType('direct_with_advertiser')
+            ->subject('distribution')
+            ->reportingRequired(true)
+            ->date('2025-01-01')
+            ->number('A-1')
+            ->intermediary(['inn' => '1'])
+            ->build();
+
+        self::assertTrue($service['isReportingRequired']);
+        self::assertArrayNotHasKey('isFundsAllocationToPrincipal', $service);
+    }
 }

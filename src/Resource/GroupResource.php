@@ -24,6 +24,8 @@ final class GroupResource extends AbstractResource
      *
      * POST /v1/account/{accountID}/groups
      *
+     * Право ключа: `campaign.read`.
+     *
      * @param array<string, mixed>|AbstractFilter|null $filter
      * @return PaginatedResult<Group>
      */
@@ -39,6 +41,8 @@ final class GroupResource extends AbstractResource
 
     /**
      * Перебор всех групп по всем страницам.
+     *
+     * Право ключа: `campaign.read`.
      *
      * @param array<string, mixed>|AbstractFilter|null $filter
      * @return \Generator<int, Group>
@@ -61,6 +65,8 @@ final class GroupResource extends AbstractResource
      *
      * POST /v1/account/{accountID}/group/{groupID}/change-budget
      *
+     * Право ключа: `campaign.write`.
+     *
      * @param int $budget новый бюджет в рублях, не менее 1
      *
      * @throws ConflictException HTTP 409: группа изменилась параллельно; перечитайте её и повторите
@@ -79,6 +85,8 @@ final class GroupResource extends AbstractResource
      * Изменить ставку группы (только ручное управление ставкой).
      *
      * POST /v1/account/{accountID}/group/{groupID}/change-price
+     *
+     * Право ключа: `campaign.write`.
      *
      * @param int $price новая ставка в рублях, не менее 1
      *
