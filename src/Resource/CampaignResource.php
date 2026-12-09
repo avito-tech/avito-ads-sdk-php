@@ -20,6 +20,8 @@ final class CampaignResource extends AbstractResource
      *
      * POST /v1/account/{accountID}/campaigns
      *
+     * Право ключа: `campaign.read`.
+     *
      * @param array<string, mixed>|AbstractFilter|null $filter
      * @return PaginatedResult<Campaign>
      */
@@ -35,6 +37,8 @@ final class CampaignResource extends AbstractResource
 
     /**
      * Перебор всех кампаний по всем страницам.
+     *
+     * Право ключа: `campaign.read`.
      *
      * @param array<string, mixed>|AbstractFilter|null $filter
      * @return \Generator<int, Campaign>

@@ -18,6 +18,8 @@ final class ChildAccountResource extends AbstractResource
      *
      * GET /v1/account/{accountID}/children
      *
+     * Право ключа: `account.read`.
+     *
      * @return ChildAccount[]
      */
     public function list(): array
@@ -38,6 +40,8 @@ final class ChildAccountResource extends AbstractResource
      *
      * GET /v1/account/{accountID}/children-with-balances
      *
+     * Права ключа: нужны оба — `account.read` и `billing.read`.
+     *
      * @return ChildAccount[]
      */
     public function listWithBalances(): array
@@ -57,8 +61,14 @@ final class ChildAccountResource extends AbstractResource
      * Создаёт дочерний аккаунт-непокупатель.
      *
      * POST /v1/account/{accountID}/create-nonpayer-child-account
+     *
+     * Право ключа: `account.write`.
+     *
+     * @param string $shortName                краткое название, до 63 символов (длину SDK не проверяет)
+     * @param bool   $isSelfAdvertisingEnabled разрешить рекламировать родительский аккаунт;
+     *                                         по умолчанию true, как в API
      */
-    public function createNonpayerChild(string $shortName, bool $isSelfAdvertisingEnabled): CreatedChildAccount
+    public function createNonpayerChild(string $shortName, bool $isSelfAdvertisingEnabled = true): CreatedChildAccount
     {
         $response = $this->http->request('POST', $this->accountPath('create-nonpayer-child-account'), [
             'shortName' => $shortName,
@@ -72,6 +82,8 @@ final class ChildAccountResource extends AbstractResource
      * Перевод денежных средств на другой аккаунт.
      *
      * POST /v1/account/{accountID}/funds-transfer
+     *
+     * Право ключа: `billing.write`.
      *
      * @param int $accountIdTo аккаунт-получатель
      * @param int $amount      сумма в рублях, не менее 1
@@ -89,6 +101,8 @@ final class ChildAccountResource extends AbstractResource
      * Перевод бонусов на другой аккаунт.
      *
      * POST /v1/account/{accountID}/bonus-transfer
+     *
+     * Право ключа: `billing.write`.
      *
      * @param int $accountIdTo аккаунт-получатель
      * @param int $amount      сумма бонусов, не менее 1

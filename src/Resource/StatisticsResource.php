@@ -25,6 +25,8 @@ final class StatisticsResource extends AbstractResource
      *
      * POST /v1/account/{accountID}/campaigns/{campaignID}/stats
      *
+     * Право ключа: `stats.read`.
+     *
      * @param bool $includeConversions запросить конверсии кампании и групп
      *                                 (`StatsData::getConversions()`)
      */
@@ -52,6 +54,8 @@ final class StatisticsResource extends AbstractResource
      * Статистика по группам кампании.
      *
      * POST /v1/account/{accountID}/campaigns/{campaignID}/groups/stats
+     *
+     * Право ключа: `stats.read`.
      *
      * @param int[] $groupIds           от 1 до 5000 ID
      * @param bool  $includeConversions запросить конверсии групп (`StatsData::getConversions()`)
@@ -83,6 +87,8 @@ final class StatisticsResource extends AbstractResource
      * Статистика по креативам кампании.
      *
      * POST /v1/account/{accountID}/campaigns/{campaignID}/creatives/stats
+     *
+     * Право ключа: `stats.read`.
      *
      * @param int[] $creativeIds от 1 до 5000 ID
      * @return EntityStatistic[]

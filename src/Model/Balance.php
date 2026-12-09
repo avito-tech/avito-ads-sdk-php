@@ -5,17 +5,20 @@ declare(strict_types=1);
 namespace AvitoAds\Model;
 
 /**
- * Баланс аккаунта. Все значения — целые числа с НДС: в рублях и точно в копейках.
+ * Баланс аккаунта. Все значения — целые числа с НДС.
+ *
+ * getBalance() и getBonusBalance() — целые рубли без копеек; для точной суммы
+ * используйте getBalanceKopeks() и getBonusBalanceKopeks().
  */
 final class Balance extends AbstractModel
 {
-    /** Денежные средства, в рублях. */
+    /** Денежные средства, целые рубли без копеек; точная сумма — getBalanceKopeks(). */
     public function getBalance(): int
     {
         return (int) $this->getInt('balance');
     }
 
-    /** Бонусы, в рублях. */
+    /** Бонусы, целые рубли без копеек; точная сумма — getBonusBalanceKopeks(). */
     public function getBonusBalance(): int
     {
         return (int) $this->getInt('bonusBalance');

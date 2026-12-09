@@ -21,7 +21,11 @@ final class ContractResource extends AbstractResource
      *
      * POST /v1/account/{accountID}/create-contract
      *
+     * Право ключа: `advertiser.write`.
+     *
      * Принимает ContractBuilder (с проверкой правил по типу) либо готовый массив тела.
+     * Если в теле нет `isReportingRequired` или `isFundsAllocationToPrincipal`, API
+     * подставляет false.
      *
      * @param ContractBuilder|array<string, mixed> $contract
      */
@@ -38,6 +42,8 @@ final class ContractResource extends AbstractResource
      *
      * POST /v1/account/{accountID}/contracts
      *
+     * Право ключа: `advertiser.read`.
+     *
      * @param array<string, mixed>|AbstractFilter|null $filter
      * @return PaginatedResult<Contract>
      */
@@ -53,6 +59,8 @@ final class ContractResource extends AbstractResource
 
     /**
      * Перебор всех договоров по всем страницам.
+     *
+     * Право ключа: `advertiser.read`.
      *
      * @param array<string, mixed>|AbstractFilter|null $filter
      * @return \Generator<int, Contract>

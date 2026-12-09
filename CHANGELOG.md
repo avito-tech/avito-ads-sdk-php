@@ -9,6 +9,55 @@
 в [официальном changelog API Авито Рекламы](https://www.avito.ru/developers/api-catalog/ads/changelog), ссылки на его записи
 есть в каждом релизе начиная с 1.4.0.
 
+## [1.7.1] — 2026-12-09
+
+Синхронизация с публичным swagger 1.7.1 (включает изменения 1.6.0, 1.6.1 и 1.7.0).
+
+Изменения API:
+
+- [2026-12-08](https://www.avito.ru/developers/api-catalog/ads/changelog#info/2026-12-08) — swagger 1.7.1, `campaignIDs` в дереве кампаний необязателен;
+- [2026-11-26](https://www.avito.ru/developers/api-catalog/ads/changelog#info/2026-11-26) — swagger 1.6.1, уточнения баланса, пагинации, создания аккаунта, рекламодателя и договора;
+- [2026-11-25](https://www.avito.ru/developers/api-catalog/ads/changelog#info/2026-11-25) — swagger 1.6.0 и 1.7.0: стратегия, цели и посадочная в кампаниях, ставка в группах, посадочная и значения ККТУ в креативах; дерево кампаний; права ключа.
+
+### Added
+- `AccountResource::getEntityTree(array $campaignIds = [])` — дерево кампаний, групп и креативов
+  (`GET …/entity-tree`), только ID и названия: `EntityTree::getCampaigns()` → `CampaignTreeNode`
+  (`getGroups()`) → `GroupTreeNode` (`getCreatives()`) → `CreativeTreeNode`. Без ID — все кампании
+  аккаунта (параметр не передаётся), с ID — только перечисленные (параметр повторяется). Нецелый ID —
+  `ValidationException` до запроса. Право `public`.
+- Кампания: `Campaign::getCampaignStrategy()` (enum `CampaignStrategy`: `maxClicks`, `maxConversion`,
+  `maxImpressions`, `maxReach`), `getGoals()` (`?CampaignGoals`: `getClickIn()` — типы действий
+  на Авито, `getClickOut()` — ID целей счётчика), `getLanding()` (`?Landing`).
+- Группа: `Group::getBidding()` (`?GroupBidding`: `getMode()` — enum `GroupBiddingMode` `manual`/`autoBid`,
+  `getAutoBidMode()` — enum `GroupAutoBidMode` `minBid`/`maxBid`, `getPrice()` — `?float`, рубли
+  с НДС с копейками, для `minBid` — null). Формат группы `GroupFormat::MEDIA_NATIVE` (`mediaNative`).
+- Креатив: `Creative::getLanding()` (`?Landing`), `getKktuFieldValues()` — значения полей ККТУ
+  `['ID поля' => 'строка']` (`getKktuFields()` остаётся).
+- Модель `Landing`: `getId()`, `getAccountId()`, `getLink()` (готовая ссылка), `getStatus()`,
+  `getTargetType()` (константы известных значений — `LandingTargetType`: `external`, `item`,
+  `user_profile`, `brands_profile`, `brandspace`), `getCounterId()`, `getResolvedUrl()`,
+  `getInheritsParentLanding()`.
+- Права ключа: раздел «Права ключа» в README (метод SDK → право), право — в описании каждого метода;
+  ответ 403 (`AccessDeniedException`) — в том числе нехватка права у ключа.
+- Новые enum значения в ответах API не проверяют: неизвестное значение возвращается строкой как есть.
+
+### Changed
+- `ContractBuilder` больше не требует `isReportingRequired` (договоры service и intermediary) и
+  `isFundsAllocationToPrincipal` (intermediary): с swagger 1.6.1 API подставляет `false`, если поля нет.
+  Не заданный флаг в тело запроса не попадает, заданный явно — уходит как есть.
+- `ChildAccountResource::createNonpayerChild()`: `$isSelfAdvertisingEnabled` необязателен, по
+  умолчанию `true` (как в API). Вызовы с двумя аргументами работают как раньше. Длина `shortName`
+  в API — до 63 символов, SDK её не проверяет.
+- Списки (кампании, группы, креативы, рекламодатели, договоры): SDK по-прежнему передаёт `limit`
+  и `page`, хотя в API они стали необязательными.
+- Описания методов: баланс в рублях — целые рубли без копеек (точная сумма — `*Kopeks`); форматы ИНН,
+  КПП и ОГРН рекламодателя; значения по умолчанию `isReportingRequired` и `isFundsAllocationToPrincipal`
+  в договоре; тестовые сущности песочницы создаются асинхронно.
+- Query-параметры передаются в пути запроса; `HttpClientInterface` не изменился.
+
+### Deprecated
+- `Creative::getOriginUrl()` — поле `originUrl` устарело в API, ссылка креатива — `getLink()`.
+
 ## [1.5.1] — 2026-11-25
 
 Синхронизация с публичным swagger 1.5.1 (включает изменения 1.5.0).

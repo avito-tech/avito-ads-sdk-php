@@ -34,6 +34,7 @@ final class Creative extends AbstractModel
         return $this->getString('buttonText');
     }
 
+    /** Целевая ссылка креатива (вместо устаревшего originUrl). */
     public function getLink(): ?string
     {
         return $this->getString('link');
@@ -120,7 +121,12 @@ final class Creative extends AbstractModel
         return $this->getInt('landingID');
     }
 
-    /** Оригинальная ссылка для аналитики. */
+    /**
+     * Оригинальная ссылка для аналитики.
+     *
+     * @deprecated С swagger 1.6.0 поле `originUrl` устарело и сохраняется для
+     *             обратной совместимости. Ссылка креатива — getLink().
+     */
     public function getOriginUrl(): ?string
     {
         return $this->getString('originUrl');
@@ -140,6 +146,35 @@ final class Creative extends AbstractModel
     public function getKktuFields(): array
     {
         return $this->getModelList('kktuFields', KktuFieldValue::class);
+    }
+
+    /**
+     * Сохранённые значения полей ККТУ: ключ — ID поля, значение — строка как есть
+     * (пустые строки и CSV документов сохраняются); [] — значений нет.
+     *
+     * Без сформированной юридической информации и полей типа info. Прежнее
+     * представление — getKktuFields(). Числовой ID поля PHP хранит как целый ключ.
+     *
+     * @return array<int|string, string>
+     */
+    public function getKktuFieldValues(): array
+    {
+        $result = [];
+        foreach ($this->getArray('kktuFieldValues') as $key => $value) {
+            if (is_scalar($value) || $value === null) {
+                $result[(string) $key] = (string) $value;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Посадочная страница креатива; null — не задана.
+     */
+    public function getLanding(): ?Landing
+    {
+        return $this->getModel('landing', Landing::class);
     }
 
     /**

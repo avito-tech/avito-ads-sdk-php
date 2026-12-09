@@ -92,6 +92,33 @@ final class Campaign extends AbstractModel
         return $this->getString('campaignType');
     }
 
+    /**
+     * Стратегия кампании: см. \AvitoAds\Enum\CampaignStrategy
+     * (`maxClicks`, `maxConversion`, `maxImpressions`, `maxReach`).
+     *
+     * Неизвестное значение возвращается строкой как есть.
+     */
+    public function getCampaignStrategy(): ?string
+    {
+        return $this->getString('campaignStrategy');
+    }
+
+    /**
+     * Сохранённые цели кампании; null — цели не заданы.
+     */
+    public function getGoals(): ?CampaignGoals
+    {
+        return $this->getModel('goals', CampaignGoals::class);
+    }
+
+    /**
+     * Посадочная страница кампании; null — не задана.
+     */
+    public function getLanding(): ?Landing
+    {
+        return $this->getModel('landing', Landing::class);
+    }
+
     public function getStartDate(): ?string
     {
         return $this->getString('startDate');

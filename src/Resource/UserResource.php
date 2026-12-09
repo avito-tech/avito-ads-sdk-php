@@ -17,6 +17,8 @@ final class UserResource extends AbstractResource
      *
      * GET /v1/account/{accountID}/users
      *
+     * Право ключа: `account.read`.
+     *
      * @return User[]
      */
     public function list(): array
@@ -37,6 +39,8 @@ final class UserResource extends AbstractResource
      *
      * POST /v1/account/{accountID}/add-user
      *
+     * Право ключа: `account.write`.
+     *
      * @param string $role см. \AvitoAds\Enum\UserRole
      */
     public function add(int $userId, string $role): void
@@ -53,6 +57,8 @@ final class UserResource extends AbstractResource
      *
      * POST /v1/account/{accountID}/set-user-role
      *
+     * Право ключа: `account.write`.
+     *
      * @param string $role см. \AvitoAds\Enum\UserRole
      */
     public function setRole(int $userId, string $role): void
@@ -68,6 +74,8 @@ final class UserResource extends AbstractResource
      * Удалить пользователя из аккаунта.
      *
      * DELETE /v1/account/{accountID}/delete-user/{userID}
+     *
+     * Право ключа: `account.write`.
      */
     public function delete(int $userId): void
     {

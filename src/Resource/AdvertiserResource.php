@@ -21,9 +21,13 @@ final class AdvertiserResource extends AbstractResource
      *
      * POST /v1/account/{accountID}/create-advertiser
      *
+     * Право ключа: `advertiser.write`.
+     *
+     * @param string      $inn       ИНН: 10 цифр у юрлица, 12 цифр у ИП
+     * @param string      $ogrn      ОГРН юрлица (13 цифр) или ОГРНИП (15 цифр)
      * @param string      $legalType см. \AvitoAds\Enum\LegalType
      * @param string      $legalRole см. \AvitoAds\Enum\LegalRole
-     * @param string|null $kpp       КПП (для ЮЛ); для ИП не требуется
+     * @param string|null $kpp       КПП из 9 цифр, обязателен для юрлица; для ИП не передаётся
      */
     public function create(
         string $inn,
@@ -60,6 +64,8 @@ final class AdvertiserResource extends AbstractResource
      *
      * POST /v1/account/{accountID}/advertisers
      *
+     * Право ключа: `advertiser.read`.
+     *
      * @param array<string, mixed>|AbstractFilter|null $filter
      * @return PaginatedResult<Advertiser>
      */
@@ -75,6 +81,8 @@ final class AdvertiserResource extends AbstractResource
 
     /**
      * Перебор всех рекламодателей по всем страницам.
+     *
+     * Право ключа: `advertiser.read`.
      *
      * @param array<string, mixed>|AbstractFilter|null $filter
      * @return \Generator<int, Advertiser>

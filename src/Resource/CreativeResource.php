@@ -20,6 +20,8 @@ final class CreativeResource extends AbstractResource
      *
      * POST /v1/account/{accountID}/creatives
      *
+     * Право ключа: `campaign.read`.
+     *
      * @param array<string, mixed>|AbstractFilter|null $filter
      * @return PaginatedResult<Creative>
      */
@@ -35,6 +37,8 @@ final class CreativeResource extends AbstractResource
 
     /**
      * Перебор всех креативов по всем страницам.
+     *
+     * Право ключа: `campaign.read`.
      *
      * @param array<string, mixed>|AbstractFilter|null $filter
      * @return \Generator<int, Creative>
