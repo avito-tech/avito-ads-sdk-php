@@ -34,6 +34,9 @@ use Psr\Log\NullLogger;
  */
 final class GuzzleHttpClient implements HttpClientInterface
 {
+    /** Наибольшая длина текста ошибки из тела ответа не в JSON, символов. */
+    private const MAX_TEXT_ERROR_LENGTH = 1000;
+
     /** @var ClientInterface */
     private $guzzle;
 
@@ -105,7 +108,7 @@ final class GuzzleHttpClient implements HttpClientInterface
             return new ApiResponse($status, $data, $apiPointBalance, $response);
         }
 
-        throw $this->buildException($status, $data, $response, $method, $path);
+        throw $this->buildException($status, $data, $rawBody, $response, $method, $path);
     }
 
     /**
@@ -165,6 +168,33 @@ final class GuzzleHttpClient implements HttpClientInterface
         return $decoded;
     }
 
+    /**
+     * Текст ошибки из тела ответа не в JSON: без пробелов по краям, не длиннее
+     * MAX_TEXT_ERROR_LENGTH символов. null — тело пустое или это JSON.
+     */
+    private function plainTextError(string $rawBody): ?string
+    {
+        $text = trim($rawBody);
+        if ($text === '') {
+            return null;
+        }
+
+        json_decode($text);
+        if (json_last_error() === JSON_ERROR_NONE) {
+            return null;
+        }
+
+        // Обрезка по символам UTF-8 без зависимости от mbstring; невалидный UTF-8 — по байтам.
+        $limit = self::MAX_TEXT_ERROR_LENGTH;
+        if (preg_match('/^.{0,' . $limit . '}/su', $text, $matches) === 1) {
+            $short = $matches[0];
+        } else {
+            $short = substr($text, 0, $limit);
+        }
+
+        return $short === $text ? $text : rtrim($short) . '…';
+    }
+
     private function extractApiPointBalance(ResponseInterface $response): ?int
     {
         $header = $response->getHeaderLine('Api-Point-Balance');
@@ -175,11 +205,16 @@ final class GuzzleHttpClient implements HttpClientInterface
     /**
      * Сопоставляет HTTP-статус с типизированным исключением библиотеки.
      *
+     * Сообщение исключения — `message` из JSON-ошибки; если тело ответа не JSON
+     * (API отвечает и простым текстом, например на 400), — сам текст; иначе общее
+     * сообщение с HTTP-статусом.
+     *
      * @param array<string, mixed> $data
      */
     private function buildException(
         int $status,
         array $data,
+        string $rawBody,
         ResponseInterface $response,
         string $method,
         string $path
@@ -187,7 +222,8 @@ final class GuzzleHttpClient implements HttpClientInterface
         $code = isset($data['code']) ? (string) $data['code'] : null;
         $message = isset($data['message']) && $data['message'] !== ''
             ? (string) $data['message']
-            : sprintf('Запрос %s %s завершился с HTTP %d.', $method, $path, $status);
+            : ($this->plainTextError($rawBody)
+                ?? sprintf('Запрос %s %s завершился с HTTP %d.', $method, $path, $status));
 
         $this->logger->error(sprintf('Avito Ads: ошибка API HTTP %d — %s', $status, $message));
 

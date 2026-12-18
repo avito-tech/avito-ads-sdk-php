@@ -10,6 +10,10 @@ namespace AvitoAds\Model\Pagination;
  * Содержит общее число записей по фильтру (total), массив типизированных
  * сущностей текущей страницы и остаток API-баллов из заголовка ответа.
  *
+ * Некоторые списки (счётчики и цели счётчика) total не возвращают: такая страница
+ * создаётся через withoutTotal(), getTotal() у неё — 0, hasTotal() — false, а
+ * hasNextPage() определяется по заполненности страницы.
+ *
  * @template T
  * @implements \IteratorAggregate<int, T>
  */
@@ -30,6 +34,9 @@ final class PaginatedResult implements \IteratorAggregate, \Countable
     /** @var int|null Остаток API-баллов. */
     private $apiPointBalance;
 
+    /** @var bool API вернул total. */
+    private $hasTotal = true;
+
     /**
      * @param array<int, mixed> $items
      */
@@ -42,9 +49,39 @@ final class PaginatedResult implements \IteratorAggregate, \Countable
         $this->apiPointBalance = $apiPointBalance;
     }
 
+    /**
+     * Создаёт страницу списка, для которого API не возвращает total (счётчики и цели счётчика).
+     *
+     * getTotal() у такой страницы — 0, hasNextPage() — true, если страница заполнена
+     * полностью (элементов ровно limit).
+     *
+     * @param array<int, mixed> $items
+     * @return self<mixed>
+     */
+    public static function withoutTotal(array $items, int $page, int $limit, ?int $apiPointBalance = null): self
+    {
+        $result = new self(0, $items, $page, $limit, $apiPointBalance);
+        $result->hasTotal = false;
+
+        return $result;
+    }
+
+    /**
+     * Общее количество записей по фильтру.
+     *
+     * 0, если API total не возвращает (см. hasTotal()): это не «записей нет».
+     */
     public function getTotal(): int
     {
         return $this->total;
+    }
+
+    /**
+     * Вернул ли API общее количество записей. false — у списков счётчиков и целей счётчика.
+     */
+    public function hasTotal(): bool
+    {
+        return $this->hasTotal;
     }
 
     /**
@@ -73,10 +110,18 @@ final class PaginatedResult implements \IteratorAggregate, \Countable
     }
 
     /**
-     * Есть ли следующая страница (исходя из total и текущей позиции).
+     * Есть ли следующая страница.
+     *
+     * Исходя из total и текущей позиции; если API total не вернул (hasTotal() — false) —
+     * по заполненности: пришло ровно limit элементов — следующая страница может быть,
+     * меньше — это последняя.
      */
     public function hasNextPage(): bool
     {
+        if (!$this->hasTotal) {
+            return count($this->items) === $this->limit;
+        }
+
         return ($this->page * $this->limit) < $this->total;
     }
 

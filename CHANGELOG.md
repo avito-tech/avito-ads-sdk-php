@@ -9,6 +9,57 @@
 в [официальном changelog API Авито Рекламы](https://www.avito.ru/developers/api-catalog/ads/changelog), ссылки на его записи
 есть в каждом релизе начиная с 1.4.0.
 
+## [1.8.0] — 2026-12-18
+
+Синхронизация с публичным swagger 1.8.0. Существующие методы и модели API не менялись.
+
+Изменения API:
+
+- [2026-12-14](https://www.avito.ru/developers/api-catalog/ads/changelog#info/2026-12-14) — swagger 1.8.0, шесть методов для счётчиков и их целей.
+
+### Added
+- Ресурс `$client->counters()` (`CounterResource`) — счётчики сайтов и цели счётчиков:
+  - `list(int $limit = 100, int $page = 1, bool $withFavicon = false)` и `iterate(int $limit = 200,
+    bool $withFavicon = false)` — счётчики аккаунта; `withFavicon` передаётся, только если `true`;
+  - `create(string $mainDomain, ?string $name = null): int` — ID созданного счётчика (не заданное имя
+    не передаётся; вместе со счётчиком API создаёт цель «Визит»);
+  - `update(int $counterId, ?string $name = null, ?bool $ecomEnabled = null, ?string $dataLayerName = null)`;
+  - `listGoals(int $counterId, int $limit = 100, int $page = 1)`, `iterateGoals(int $counterId, int $limit = 200)`;
+  - `createGoal(int $counterId, string $name, string $targetType, $condition): int` — условие
+    `CounterGoalCondition` или массив (уходит как есть);
+  - `updateGoal(int $counterId, int $goalId, ?string $name = null, ?string $targetType = null)`.
+- Права ключа: `counter.read` — списки, `counter.write` — создание и изменение (таблица «Права ключа»
+  в README и описание каждого метода). Лимит каждого метода — 10 запросов в минуту: при `429`
+  транспорт ждёт и повторяет запрос, поэтому `iterate()` и `iterateGoals()` по умолчанию запрашивают
+  страницы по 200 записей.
+- Проверки до запроса (`ValidationException`): `limit` — 1–200, `page` — от 1; `update()` и
+  `updateGoal()` без единого заданного поля (в тело уходят только поля не `null`). Общие
+  `ListRequest::MAX_LIMIT = 100` и `DEFAULT_LIMIT = 20` остальных списков не менялись.
+- Модели `Counter` (`getId()`, `getAccountId()`, `getName()`, `getMainDomain()`, `getDomains()`,
+  `getStatus()`, `getCreatedAt()`, `getLastEventAt()`, `getFavicon()`, `isEcomEnabled()`,
+  `getDataLayerName()`), `CounterGoal` (`getId()`, `getCounterId()`, `getName()`, `getTargetType()`,
+  `getStatus()`, `getLastEventAt()`, `getOccurrenceCondition()`) и `CounterGoalCondition`
+  (`getOccurrenceType()`, `getWatchPageUrl()`, `getGoalName()`, `getEcomEventName()`). `null` —
+  «значения нет», не `false` и не пустая строка; даты — строками, как в остальных моделях.
+- Конструкторы условия цели: `CounterGoalCondition::pageView($watchPageUrl)`, `jsEvent($goalName)`,
+  `visit()` — SDK отправляет канонические `pageView`, `jsGoal`, `visit`.
+- Enum `CounterStatus` (`unknown`, `active`, `no_data`) и `CounterGoalTargetType` (`purchase`,
+  `subscription`, `application_filling_out`, `contact`, `registration`, `visit`, `ecom`); константы
+  известных значений `CounterGoalStatus` (`active`, `no_data`, `unknown`) и `CounterGoalOccurrenceType`
+  (`pageView`, `jsGoal`, `visit`, `ecom`). Неизвестные значения в ответах возвращаются строкой как есть.
+- Списки без общего числа записей: `PaginatedResult::withoutTotal()` и `hasTotal()`. У списков
+  счётчиков и целей API `total` не возвращает: `getTotal()` — 0, `hasNextPage()` — `true`, если
+  страница заполнена полностью. `ResultIterator::iteratePages()` — обход по номеру страницы.
+
+### Fixed
+- `ContractBuilder`: правила по типу договора приведены к таблице документации API «Что обязательно
+  по типу». `number` больше не обязателен для `service` и `intermediary` (API не требует его с swagger
+  1.6.1); для `external` теперь нельзя передавать `number`, `subject` и `object` (как и раньше —
+  `parentId`). Тексты ошибок и описания методов билдера — по той же таблице.
+- Ошибки API с телом не в JSON (например, текстовый или HTML-ответ шлюза): текст ответа (без пробелов
+  по краям, до 1000 символов) теперь попадает в сообщение исключения. Раньше вместо него было общее
+  «Запрос … завершился с HTTP N». JSON-ошибки и пустое тело — как раньше.
+
 ## [1.7.1] — 2026-12-09
 
 Синхронизация с публичным swagger 1.7.1 (включает изменения 1.6.0, 1.6.1 и 1.7.0).

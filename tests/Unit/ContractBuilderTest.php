@@ -154,6 +154,181 @@ final class ContractBuilderTest extends TestCase
         self::assertArrayNotHasKey('isFundsAllocationToPrincipal', $body);
     }
 
+    /**
+     * @return array<string, array{0: ContractBuilder}>
+     */
+    public function contractsWithoutNumber(): array
+    {
+        return [
+            'service' => [ContractBuilder::service()->subject('distribution')],
+            'intermediary' => [ContractBuilder::intermediaryContract()->subject('mediation')->object('commercial')],
+        ];
+    }
+
+    /**
+     * Номер договора с swagger 1.6.1 необязателен для service и intermediary.
+     *
+     * @dataProvider contractsWithoutNumber
+     */
+    public function testNumberIsOptionalForServiceAndIntermediary(ContractBuilder $builder): void
+    {
+        $body = $builder
+            ->advertiser(1)
+            ->counterpartyType('direct_with_advertiser')
+            ->date('2025-01-01')
+            ->intermediary(['inn' => '1'])
+            ->build();
+
+        self::assertArrayNotHasKey('number', $body);
+        self::assertSame('2025-01-01', $body['date']);
+    }
+
+    /**
+     * @return array<string, array{0: ContractBuilder, 1: string}>
+     */
+    public function requiredByType(): array
+    {
+        $service = static function (): ContractBuilder {
+            return ContractBuilder::service()
+                ->advertiser(1)
+                ->counterpartyType('direct_with_advertiser')
+                ->intermediary(['inn' => '1']);
+        };
+        $intermediary = static function (): ContractBuilder {
+            return ContractBuilder::intermediaryContract()
+                ->advertiser(1)
+                ->counterpartyType('direct_with_advertiser')
+                ->intermediary(['inn' => '1']);
+        };
+
+        return [
+            'service без subject' => [
+                $service()->date('2025-01-01'),
+                'Для договора типа service обязателен subject.',
+            ],
+            'service без date' => [
+                $service()->subject('distribution'),
+                'Для договора типа service обязательна date.',
+            ],
+            'intermediary без subject' => [
+                $intermediary()->object('commercial')->date('2025-01-01'),
+                'Для договора типа intermediary обязателен subject.',
+            ],
+            'intermediary без object' => [
+                $intermediary()->subject('mediation')->date('2025-01-01'),
+                'Для договора типа intermediary обязателен object.',
+            ],
+            'intermediary без date' => [
+                $intermediary()->subject('mediation')->object('commercial'),
+                'Для договора типа intermediary обязательна date.',
+            ],
+        ];
+    }
+
+    /**
+     * @dataProvider requiredByType
+     */
+    public function testRequiredFieldsByType(ContractBuilder $builder, string $message): void
+    {
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage($message);
+        $builder->build();
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public function contractsWithCid(): array
+    {
+        return ['service' => ['service'], 'intermediary' => ['intermediary']];
+    }
+
+    /**
+     * @dataProvider contractsWithCid
+     */
+    public function testCidIsForbiddenForServiceAndIntermediary(string $type): void
+    {
+        $builder = ContractBuilder::create()
+            ->type($type)
+            ->advertiser(1)
+            ->counterpartyType('direct_with_advertiser')
+            ->subject($type === 'service' ? 'distribution' : 'mediation')
+            ->object('commercial')
+            ->date('2025-01-01')
+            ->cid('EXT-1')
+            ->intermediary(['inn' => '1']);
+
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage(sprintf('Для договора типа %s нельзя передавать cid.', $type));
+        $builder->build();
+    }
+
+    public function testExternalRequiresCid(): void
+    {
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage('Для договора типа external обязателен cid.');
+        ContractBuilder::create()
+            ->type('external')
+            ->advertiser(1)
+            ->counterpartyType('advertiser_intermediary')
+            ->intermediary(['inn' => '1'])
+            ->build();
+    }
+
+    public function testExternalAcceptsDate(): void
+    {
+        $body = ContractBuilder::external('EXT-1')
+            ->advertiser(1)
+            ->counterpartyType('advertiser_intermediary')
+            ->date('2025-01-01')
+            ->intermediary(['inn' => '1'])
+            ->build();
+
+        self::assertSame('2025-01-01', $body['date']);
+        self::assertArrayNotHasKey('number', $body);
+    }
+
+    /**
+     * @return array<string, array{0: callable(ContractBuilder): void, 1: string}>
+     */
+    public function forbiddenForExternal(): array
+    {
+        return [
+            'parentId' => [static function (ContractBuilder $b): void {
+                $b->parentId(5);
+            }, 'parentId'],
+            'number' => [static function (ContractBuilder $b): void {
+                $b->number('A-1');
+            }, 'number'],
+            'subject' => [static function (ContractBuilder $b): void {
+                $b->subject('distribution');
+            }, 'subject'],
+            'object' => [static function (ContractBuilder $b): void {
+                $b->object('commercial');
+            }, 'object'],
+            'number и subject' => [static function (ContractBuilder $b): void {
+                $b->subject('distribution')->number('A-1');
+            }, 'number, subject'],
+        ];
+    }
+
+    /**
+     * @dataProvider forbiddenForExternal
+     * @param callable(ContractBuilder): void $set
+     */
+    public function testFieldsForbiddenForExternal(callable $set, string $fields): void
+    {
+        $builder = ContractBuilder::external('EXT-1')
+            ->advertiser(1)
+            ->counterpartyType('advertiser_intermediary')
+            ->intermediary(['inn' => '1']);
+        $set($builder);
+
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessage(sprintf('Для договора типа external нельзя передавать %s.', $fields));
+        $builder->build();
+    }
+
     public function testExplicitFlagsAreSentAsIs(): void
     {
         $body = ContractBuilder::intermediaryContract()

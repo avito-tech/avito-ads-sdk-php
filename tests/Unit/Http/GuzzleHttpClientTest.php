@@ -91,6 +91,69 @@ final class GuzzleHttpClientTest extends TestCase
         }
     }
 
+    public function testPlainTextErrorBodyBecomesMessage(): void
+    {
+        $mock = new MockHandler([
+            new Response(
+                400,
+                ['Content-Type' => 'text/plain; charset=utf-8'],
+                "  counter with this domain already exists for this account\n"
+            ),
+        ]);
+        try {
+            $this->client($mock)->request('POST', 'v1/account/1/pixel/counters', ['mainDomain' => 'https://a.ru']);
+            self::fail('Ожидалось исключение.');
+        } catch (BadRequestException $e) {
+            self::assertSame('counter with this domain already exists for this account', $e->getMessage());
+            self::assertSame(400, $e->getStatusCode());
+            self::assertNull($e->getErrorCode());
+        }
+    }
+
+    public function testLongPlainTextErrorIsTruncated(): void
+    {
+        $text = str_repeat('ошибка ', 300); // 2100 символов
+        $mock = new MockHandler([new Response(400, ['Content-Type' => 'text/plain'], $text)]);
+        try {
+            $this->client($mock)->request('PATCH', 'v1/account/1/pixel/counters/7', ['name' => 'x']);
+            self::fail('Ожидалось исключение.');
+        } catch (BadRequestException $e) {
+            $message = $e->getMessage();
+            self::assertStringStartsWith('ошибка ошибка', $message);
+            self::assertStringEndsWith('…', $message);
+            // Обрезано по символам, а не посреди UTF-8; 1000 символов текста + «…».
+            self::assertSame(1, preg_match('//u', $message));
+            self::assertLessThanOrEqual(1001, (int) preg_match_all('/./su', $message));
+        }
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public function bodiesWithoutText(): array
+    {
+        return [
+            'пустое' => [''],
+            'пробелы' => ["  \n"],
+            'JSON без message' => ['{"code":"bad_request"}'],
+            'JSON-строка' => ['"oops"'],
+        ];
+    }
+
+    /**
+     * @dataProvider bodiesWithoutText
+     */
+    public function testErrorWithoutTextUsesGenericMessage(string $body): void
+    {
+        $mock = new MockHandler([new Response(400, [], $body)]);
+        try {
+            $this->client($mock)->request('GET', 'v1/account/1');
+            self::fail('Ожидалось исключение.');
+        } catch (BadRequestException $e) {
+            self::assertSame('Запрос GET v1/account/1 завершился с HTTP 400.', $e->getMessage());
+        }
+    }
+
     public function testRateLimitRetryAfter(): void
     {
         $mock = new MockHandler([
@@ -150,6 +213,23 @@ final class GuzzleHttpClientTest extends TestCase
 
         self::assertSame(204, $response->getStatusCode());
         self::assertSame([], $response->getData());
+    }
+
+    public function testPatchSendsJsonBodyAndAccepts204WithoutBody(): void
+    {
+        $mock = new MockHandler([new Response(204, ['Api-Point-Balance' => '990'], '')]);
+        $response = $this->client($mock)->request('PATCH', 'v1/account/1/pixel/counters/7', ['name' => 'Имя']);
+
+        self::assertSame(204, $response->getStatusCode());
+        self::assertSame([], $response->getData());
+        self::assertSame(990, $response->getApiPointBalance());
+
+        $request = $mock->getLastRequest();
+        self::assertNotNull($request);
+        self::assertSame('PATCH', $request->getMethod());
+        self::assertSame('https://api.avito.ru/ads/v1/account/1/pixel/counters/7', (string) $request->getUri());
+        self::assertSame('application/json', $request->getHeaderLine('Content-Type'));
+        self::assertSame(['name' => 'Имя'], json_decode((string) $request->getBody(), true));
     }
 
     public function testErrorWithMalformedBodyStillMapsToStatusException(): void

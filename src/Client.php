@@ -11,6 +11,7 @@ use AvitoAds\Resource\AdvertiserResource;
 use AvitoAds\Resource\CampaignResource;
 use AvitoAds\Resource\ChildAccountResource;
 use AvitoAds\Resource\ContractResource;
+use AvitoAds\Resource\CounterResource;
 use AvitoAds\Resource\CreativeResource;
 use AvitoAds\Resource\GroupResource;
 use AvitoAds\Resource\StatisticsResource;
@@ -38,12 +39,12 @@ final class Client
      * Версия SDK. Единственный источник версии в коде: из неё собирается User-Agent
      * (`avito-ads-sdk-php/<версия>`). Packagist берёт версию пакета из git-тега `v<версия>`.
      */
-    public const VERSION = '1.7.1';
+    public const VERSION = '1.8.0';
 
     /**
      * Версия публичного API Авито Рекламы (`info.version` в `openapi.json`), которую реализует SDK.
      */
-    public const API_VERSION = '1.7.1';
+    public const API_VERSION = '1.8.0';
 
     /** @var Configuration */
     private $config;
@@ -156,6 +157,14 @@ final class Client
     public function users(): UserResource
     {
         return $this->resource(UserResource::class);
+    }
+
+    /**
+     * Счётчики сайтов и их цели.
+     */
+    public function counters(): CounterResource
+    {
+        return $this->resource(CounterResource::class);
     }
 
     /**

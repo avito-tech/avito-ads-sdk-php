@@ -16,10 +16,15 @@ use AvitoAds\Exception\ValidationException;
  * Инкапсулирует правила обязательности полей по типу договора и проверяет их
  * до отправки, чтобы вместо ответа 400 от API вернуть понятную ошибку валидации.
  *
- * Правила по типу:
- *  - service:      обязательны subject, date, number; запрещён cid.
- *  - intermediary: обязательны subject, object, date, number; запрещён cid.
- *  - external:     обязателен cid; запрещён parentId; date/number необязательны.
+ * Правила по типу — таблица «Что обязательно по типу» документации API:
+ *
+ *     Тип           Обязательно             Нельзя
+ *     service       subject, date           cid
+ *     intermediary  subject, object, date   cid
+ *     external      cid                     parentId, number, subject, object
+ *
+ * Номер договора (number) необязателен для service и intermediary; date для
+ * external необязательна.
  *
  * Поле intermediary (данные исполнителя) обязательно, если не задан parentId,
  * и недопустимо, если parentId задан (доп. соглашение).
@@ -55,6 +60,8 @@ final class ContractBuilder
 
     /**
      * Быстрый старт для внешнего договора.
+     *
+     * Для external обязателен cid; parentId, number, subject и object передавать нельзя.
      */
     public static function external(string $cid): self
     {
@@ -93,6 +100,8 @@ final class ContractBuilder
     }
 
     /**
+     * Предмет договора. Обязателен для service и intermediary; для external передавать нельзя.
+     *
      * @param string $subject см. \AvitoAds\Enum\ContractSubject
      */
     public function subject(string $subject): self
@@ -104,6 +113,8 @@ final class ContractBuilder
     }
 
     /**
+     * Действие по договору (поле `object`). Обязательно для intermediary; для external передавать нельзя.
+     *
      * @param string $object см. \AvitoAds\Enum\ContractAction
      */
     public function object(string $object): self
@@ -114,6 +125,9 @@ final class ContractBuilder
         return $this;
     }
 
+    /**
+     * CID внешнего договора. Обязателен для external; для service и intermediary передавать нельзя.
+     */
     public function cid(string $cid): self
     {
         $this->data['cid'] = $cid;
@@ -122,6 +136,8 @@ final class ContractBuilder
     }
 
     /**
+     * Дата договора. Обязательна для service и intermediary, для external — необязательна.
+     *
      * @param string $date дата в формате YYYY-MM-DD
      */
     public function date(string $date): self
@@ -131,6 +147,9 @@ final class ContractBuilder
         return $this;
     }
 
+    /**
+     * Номер договора. Необязателен для service и intermediary; для external передавать нельзя.
+     */
     public function number(string $number): self
     {
         $this->data['number'] = $number;
@@ -162,6 +181,10 @@ final class ContractBuilder
         return $this;
     }
 
+    /**
+     * ID основного договора — для доп. соглашения (тогда intermediary передавать нельзя).
+     * Для external передавать нельзя.
+     */
     public function parentId(int $parentId): self
     {
         $this->data['parentId'] = $parentId;
@@ -197,23 +220,17 @@ final class ContractBuilder
         $hasParent = isset($this->data['parentId']);
 
         if ($type === ContractType::EXTERNAL) {
-            $this->require('cid', 'Для внешнего договора (external) обязателен cid.');
-            if ($hasParent) {
-                throw new ValidationException('Для внешнего договора (external) нельзя передавать parentId.');
-            }
+            $this->require('cid', 'Для договора типа external обязателен cid.');
+            $this->forbid($type, ['parentId', 'number', 'subject', 'object']);
         }
 
         if ($type === ContractType::SERVICE || $type === ContractType::INTERMEDIARY) {
             $this->require('subject', sprintf('Для договора типа %s обязателен subject.', $type));
-            $this->require('date', sprintf('Для договора типа %s обязательны date и number.', $type));
-            $this->require('number', sprintf('Для договора типа %s обязательны date и number.', $type));
-            if (isset($this->data['cid'])) {
-                throw new ValidationException(sprintf('Для договора типа %s нельзя передавать cid.', $type));
+            if ($type === ContractType::INTERMEDIARY) {
+                $this->require('object', 'Для договора типа intermediary обязателен object.');
             }
-        }
-
-        if ($type === ContractType::INTERMEDIARY) {
-            $this->require('object', 'Для посреднического договора обязателен object.');
+            $this->require('date', sprintf('Для договора типа %s обязательна date.', $type));
+            $this->forbid($type, ['cid']);
         }
 
         $hasIntermediary = isset($this->data['intermediary']);
@@ -231,6 +248,25 @@ final class ContractBuilder
     {
         if (!array_key_exists($key, $this->data)) {
             throw new ValidationException($message);
+        }
+    }
+
+    /**
+     * Бросает исключение, если задано хотя бы одно из полей, недопустимых для типа договора.
+     *
+     * @param string[] $keys
+     */
+    private function forbid(string $type, array $keys): void
+    {
+        $present = array_values(array_filter($keys, function (string $key): bool {
+            return array_key_exists($key, $this->data);
+        }));
+        if ($present !== []) {
+            throw new ValidationException(sprintf(
+                'Для договора типа %s нельзя передавать %s.',
+                $type,
+                implode(', ', $present)
+            ));
         }
     }
 }
