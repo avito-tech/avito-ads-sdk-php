@@ -6,16 +6,16 @@
 
 PHP-клиент для API **Авито Реклама** (Avito Ads API).
 
-Библиотека закрывает все основные методы API: аккаунт и баланс, дочерние аккаунты и переводы средств, рекламодателей, договоры, кампании, группы объявлений, креативы, статистику и управление пользователями. Транспорт построен на [Guzzle](https://docs.guzzlephp.org/), авторизация — OAuth2 `client_credentials` с автоматическим обновлением и кэшированием токена, а также повторными попытками при ошибках `429` и `5xx`.
+Библиотека закрывает все основные методы API: аккаунт и баланс, дочерние аккаунты и переводы средств, рекламодателей, договоры, кампании, группы объявлений, креативы, статистику, счётчики сайтов и их цели, управление пользователями. Транспорт построен на [Guzzle](https://docs.guzzlephp.org/), авторизация — OAuth2 `client_credentials` с автоматическим обновлением и кэшированием токена, а также повторными попытками при ошибках `429` и `5xx`.
 
 ## Версия
 
-Версия SDK = версия публичного API Авито Рекламы (swagger), которую он реализует. Текущая — **1.7.1**.
+Версия SDK = версия публичного API Авито Рекламы (swagger), которую он реализует. Текущая — **1.8.0**.
 Спецификация лежит в корне репозитория (`openapi.json`), версии доступны в коде:
 
 ```php
-echo \AvitoAds\Client::VERSION;      // версия SDK, 1.7.1
-echo \AvitoAds\Client::API_VERSION;  // версия swagger, 1.7.1
+echo \AvitoAds\Client::VERSION;      // версия SDK, 1.8.0
+echo \AvitoAds\Client::API_VERSION;  // версия swagger, 1.8.0
 ```
 
 ## Возможности
@@ -85,7 +85,7 @@ SDK отправляет заголовок `User-Agent: avito-ads-sdk-php/<ве
 
 ```php
 $config = $config->withUserAgent('my-app/1.0');
-echo $config->getUserAgent(); // my-app/1.0 avito-ads-sdk-php/1.7.1
+echo $config->getUserAgent(); // my-app/1.0 avito-ads-sdk-php/1.8.0
 ```
 
 ### Окружения
@@ -127,6 +127,8 @@ $config = Configuration::create($clientId, $clientSecret, $accountId)
 | `campaigns()`, `groups()`, `creatives()` — `list()`/`iterate()` | `campaign.read` |
 | `groups()->changeBudget()`, `groups()->changePrice()` | `campaign.write` |
 | `statistics()->campaign()`, `groups()`, `creatives()` | `stats.read` |
+| `counters()->list()`/`iterate()`, `counters()->listGoals()`/`iterateGoals()` | `counter.read` |
+| `counters()->create()`/`update()`, `counters()->createGoal()`/`updateGoal()` | `counter.write` |
 
 Например, для выгрузки статистики по известным ID кампаний достаточно `stats.read`; если интеграция ищет кампании через `campaigns()->list()`, добавьте `campaign.read`.
 
@@ -201,7 +203,15 @@ $advertisers = $client->advertisers()->list();
 
 ### Договоры
 
-Для создания договора удобно использовать `ContractBuilder` — он проверяет обязательные поля по типу договора и бросает понятное исключение валидации ещё до запроса. Флаги `reportingRequired()` и `fundsAllocationToPrincipal()` необязательны: не заданный флаг не передаётся, и API подставляет `false`.
+Для создания договора удобно использовать `ContractBuilder` — он проверяет обязательные поля по типу договора и бросает понятное исключение валидации ещё до запроса. Правила — как в таблице документации API «Что обязательно по типу»:
+
+| Тип | Обязательно | Нельзя |
+|---|---|---|
+| `service` | `subject`, `date` | `cid` |
+| `intermediary` | `subject`, `object`, `date` | `cid` |
+| `external` | `cid` | `parentId`, `number`, `subject`, `object` |
+
+Номер договора `number()` для `service` и `intermediary` необязателен. Флаги `reportingRequired()` и `fundsAllocationToPrincipal()` необязательны: не заданный флаг не передаётся, и API подставляет `false`.
 
 ```php
 use AvitoAds\Resource\ContractBuilder;
@@ -232,7 +242,7 @@ $created = $client->contracts()->create($builder);
 echo 'ID договора: ', $created->getId(), PHP_EOL;
 ```
 
-Доступны быстрые конструкторы `ContractBuilder::service()`, `ContractBuilder::intermediaryContract()` и `ContractBuilder::external('CID')`. Дополнительное соглашение создаётся указанием `->parentId(...)` (поле `intermediary` при этом передавать нельзя).
+Доступны быстрые конструкторы `ContractBuilder::service()`, `ContractBuilder::intermediaryContract()` и `ContractBuilder::external('CID')`. Дополнительное соглашение (кроме `external`) создаётся указанием `->parentId(...)` (поле `intermediary` при этом передавать нельзя).
 
 В `create()` можно передать и готовый массив тела запроса — тогда клиентская валидация не выполняется.
 
@@ -377,6 +387,59 @@ if ($conversions !== null) {
 $byGroups = $client->statistics()->groups($campaignId, '2025-01-01', '2025-01-31', [101, 102], true);
 ```
 
+### Счётчики и цели
+
+Счётчик собирает события сайта, цели счётчика — события, которые считаются конверсиями. Лимит каждого метода — **10 запросов в минуту** (у остальных методов API — порядка 500): при ответе `429` SDK ждёт и повторяет запрос, а если лимит не освободился за отведённые повторы, бросает `RateLimitException`.
+
+```php
+use AvitoAds\Enum\CounterGoalTargetType;
+use AvitoAds\Model\CounterGoalCondition;
+
+// Счётчики аккаунта: limit 1–200 (по умолчанию 100), page; иконки сайтов — list(100, 1, true)
+foreach ($client->counters()->list() as $counter) {
+    echo $counter->getId(), ' ', $counter->getName(), ' ', $counter->getMainDomain(),
+        ' [', $counter->getStatus(), '] ',                      // CounterStatus: active, no_data, unknown
+        $counter->getLastEventAt() ?? 'событий не было', PHP_EOL;
+}
+
+$counterId = 3771894;
+
+// Создать цель JS-события
+$goalId = $client->counters()->createGoal(
+    $counterId,
+    'Отправка формы',
+    CounterGoalTargetType::APPLICATION_FILLING_OUT,
+    CounterGoalCondition::jsEvent('form_sent')
+);
+
+// Переименовать цель (условие срабатывания не меняется)
+$client->counters()->updateGoal($counterId, $goalId, 'Заявка с сайта');
+
+// Все цели счётчика
+foreach ($client->counters()->iterateGoals($counterId) as $goal) {
+    $condition = $goal->getOccurrenceCondition();
+    echo $goal->getId(), ' ', $goal->getName(), ' (', $goal->getTargetType(), ', ',
+        $condition !== null ? $condition->getOccurrenceType() : '—', ')', PHP_EOL;
+}
+```
+
+Условие срабатывания цели — один из трёх вариантов: `CounterGoalCondition::pageView('https://example.com/thanks*')` (просмотр страницы по маске URL), `jsEvent('form_sent')` (JS-событие) или `visit()` (визит). Можно передать и массив условия — он уйдёт в API как есть. Цель «Визит» API создаёт вместе со счётчиком, цели электронной торговли — сам при получении событий. Тип цели — `CounterGoalTargetType` или строка: SDK значение не проверяет.
+
+Создание и изменение счётчика:
+
+```php
+$counterId = $client->counters()->create('https://example.com', 'Мой сайт'); // без имени — заголовок сайта или домен
+
+// null — не менять; false у ecomEnabled выключает сбор событий электронной торговли
+$client->counters()->update($counterId, 'Новое имя');
+$client->counters()->update($counterId, null, true, 'myDataLayer');
+```
+
+- `update()` и `updateGoal()` отправляют только заданные (не `null`) поля; если не задано ни одного, SDK бросает `ValidationException` до запроса. Имя слоя данных можно заменить, но нельзя сбросить к имени по умолчанию.
+- API не возвращает общее число счётчиков и целей: `getTotal()` — 0, `hasTotal()` — `false`, а `hasNextPage()` — `true`, если страница заполнена полностью. `iterate()` и `iterateGoals()` запрашивают страницы по 200 записей, пока страница заполнена.
+- `null` у `getLastEventAt()`, `getFavicon()`, `isEcomEnabled()`, `getDataLayerName()` и полей условия — «значения нет», это не `false` и не пустая строка. Иконка сайта приходит только при `list($limit, $page, true)` или `iterate($limit, true)`.
+- Статус цели `getStatus()` и тип события `getOccurrenceType()` — строки; известные значения — в `CounterGoalStatus` и `CounterGoalOccurrenceType`.
+
 ### Пользователи
 
 ```php
@@ -406,6 +469,8 @@ if ($result->hasNextPage()) {
     $next = $client->campaigns()->list(null, 50, 2);
 }
 ```
+
+Списки счётчиков и целей общее число записей не возвращают (`hasTotal()` — `false`, `getTotal()` — 0): следующая страница есть, если текущая заполнена полностью. Размер их страницы — до 200, см. «Счётчики и цели».
 
 Чтобы обойти все страницы автоматически, используйте `iterate()` — он возвращает генератор и подгружает страницы по мере необходимости:
 
@@ -465,7 +530,7 @@ try {
 
 ## Лимиты и повторы
 
-API ограничивает частоту запросов (порядка 500 в минуту). Клиент автоматически повторяет запросы при `429` и `5xx` с экспоненциальной задержкой и учитывает заголовок `Retry-After`. Остаток лимита доступен из заголовка `Api-Point-Balance` (например, через `PaginatedResult::getApiPointBalance()`).
+API ограничивает частоту запросов (порядка 500 в минуту; у методов счётчиков и целей — 10 в минуту на метод). Клиент автоматически повторяет запросы при `429` и `5xx` с экспоненциальной задержкой и учитывает заголовок `Retry-After`. Остаток лимита доступен из заголовка `Api-Point-Balance` (например, через `PaginatedResult::getApiPointBalance()`).
 
 ## Интеграция с Laravel
 

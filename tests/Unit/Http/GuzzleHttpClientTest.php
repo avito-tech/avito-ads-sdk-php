@@ -152,6 +152,23 @@ final class GuzzleHttpClientTest extends TestCase
         self::assertSame([], $response->getData());
     }
 
+    public function testPatchSendsJsonBodyAndAccepts204WithoutBody(): void
+    {
+        $mock = new MockHandler([new Response(204, ['Api-Point-Balance' => '990'], '')]);
+        $response = $this->client($mock)->request('PATCH', 'v1/account/1/pixel/counters/7', ['name' => 'Имя']);
+
+        self::assertSame(204, $response->getStatusCode());
+        self::assertSame([], $response->getData());
+        self::assertSame(990, $response->getApiPointBalance());
+
+        $request = $mock->getLastRequest();
+        self::assertNotNull($request);
+        self::assertSame('PATCH', $request->getMethod());
+        self::assertSame('https://api.avito.ru/ads/v1/account/1/pixel/counters/7', (string) $request->getUri());
+        self::assertSame('application/json', $request->getHeaderLine('Content-Type'));
+        self::assertSame(['name' => 'Имя'], json_decode((string) $request->getBody(), true));
+    }
+
     public function testErrorWithMalformedBodyStillMapsToStatusException(): void
     {
         $mock = new MockHandler([new Response(500, [], '{broken')]);

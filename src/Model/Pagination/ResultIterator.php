@@ -38,4 +38,31 @@ final class ResultIterator
             // Останавливаемся, когда страница пустая или собраны все записи.
         } while ($items !== [] && $result->hasNextPage());
     }
+
+    /**
+     * Перебирает все сущности, запрашивая страницы по номеру.
+     *
+     * Для списков с собственными параметрами пагинации (не ListRequest), например
+     * счётчиков и целей счётчика. Следующая страница запрашивается, пока
+     * PaginatedResult::hasNextPage() возвращает true и страница не пустая.
+     *
+     * @param callable(int): PaginatedResult<mixed> $loader загрузчик страницы по её номеру
+     * @param int                                   $page   номер первой страницы
+     *
+     * @return \Generator<int, mixed>
+     */
+    public static function iteratePages(callable $loader, int $page = 1): \Generator
+    {
+        do {
+            /** @var PaginatedResult<mixed> $result */
+            $result = $loader($page);
+            $items = $result->getItems();
+
+            foreach ($items as $item) {
+                yield $item;
+            }
+
+            $page++;
+        } while ($items !== [] && $result->hasNextPage());
+    }
 }
